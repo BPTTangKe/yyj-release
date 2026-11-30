@@ -34,7 +34,7 @@ LOCAL_VERSION_FILE = "version.local.json"
 
 # ==================== 发布源 ====================
 # GitHub 公开仓库（单源）。为空时更新功能整体静默跳过, 不影响启动。
-REPO_OWNER = "Oasis"
+REPO_OWNER = "BPTTangKe"
 REPO_NAME = "yyj-release"
 MANIFEST_URL = "https://github.com/{owner}/{repo}/releases/latest/download/version.json"
 
