@@ -75,3 +75,6 @@ __pycache__/
 # ---- 更新器运行目录 ----
 _update/
 version.local.json
+# ---- 临时/冲突备份目录 ----
+主程序/.workbuddy/
+主程序/_冲突备份/
