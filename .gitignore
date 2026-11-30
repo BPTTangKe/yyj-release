@@ -1,0 +1,77 @@
+# ================= 摇摇机发布仓库 - 严格白名单式排除 =================
+# 原则：只允许启动器层源码入仓；核心业务源码、密钥、授权数据、二进制交付物一律排除
+
+# ---- 备份目录 ----
+摇摇机-备份-*/
+_pkbuild_main/
+_pkbuild_vip/
+
+# ---- 密钥与授权（严禁入仓）----
+主程序/作者密钥/
+主程序/授权码清单.txt
+主程序/主播授权名单.xlsx
+主程序/yyj_sign.py
+主程序/生成序列号.py
+
+# ---- 核心源码 / 前端产物 ----
+主程序/avatar-lottery/src/
+主程序/VIP/avatar-lottery/src/
+主程序/avatar-lottery/static/
+主程序/VIP/avatar-lottery/static/
+主程序/works.buddy/
+
+# ---- 第三方运行库与安装包 ----
+主程序/avatar-lottery/douyinLive/
+主程序/VIP/avatar-lottery/douyinLive/
+主程序/avatar-lottery/video/
+主程序/VIP/avatar-lottery/video/
+主程序/avatar-lottery/安装包/
+主程序/VIP/avatar-lottery/安装包/
+主程序/安装包/
+主程序/Videos/
+主程序/VIP/avatar-lottery/Videos/
+Videos/
+
+# ---- 二进制/交付物 ----
+*.zip
+*.exe
+*.7z
+*.rar
+*.mp4
+*.pyd
+*.dll
+*.so
+
+# ---- 备份文件统一排除 ----
+*.bak
+*.bak-*
+*.bak_*
+*.bak2-*
+*副本*
+
+# ---- 运行态与本机私有数据 ----
+__pycache__/
+*.pyc
+*.log
+*.pid
+主程序/.sync_state.json
+主程序/avatar-lottery/license.json
+主程序/avatar-lottery/machine_code.json
+主程序/avatar-lottery/identity_cache.json
+主程序/avatar-lottery/video_license.json
+主程序/avatar-lottery/usage.json
+主程序/avatar-lottery/room_config.json
+主程序/avatar-lottery/mic_link_samples.json
+主程序/avatar-lottery/thanks_price.json
+主程序/VIP/avatar-lottery/douyin_cookies.json
+主程序/VIP/avatar-lottery/identity_cache.json
+主程序/VIP/avatar-lottery/machine_code.json
+主程序/VIP/avatar-lottery/mic_link_samples.json
+主程序/VIP/avatar-lottery/room_config.json
+主程序/VIP/avatar-lottery/thanks_price.json
+主程序/VIP/avatar-lottery/usage.json
+主程序/VIP/avatar-lottery/vip.json
+
+# ---- 更新器运行目录 ----
+_update/
+version.local.json
