@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""摇摇机 · 静默更新器（客户端侧）
+r"""摇摇机 · 静默更新器（客户端侧）
 
 设计约束（来自 4.1.0 更新架构）:
   * 单源发布: GitHub Release 公开仓库, 客户端只认 version.json;
@@ -8,7 +8,7 @@
   * 绝不覆盖启动脚本与授权/配置: 更新包里不可能带 启动摇摇机.bat(VIP 版本开关靠它),
     客户端侧再做一道白名单 + 黑名单, 双重拦截;
   * 校验链: sha256 一致 -> Ed25519 验签(UPDATE-V1|<channel>|<version>|<sha256>) -> 版本严格递增防降级;
-  * 失败自动回滚: 覆盖前逐文件备份到 _update\backup\<ver>\, 任一文件写入失败即整体回滚。
+  * 失败自动回滚: 覆盖前逐文件备份到 _update\backup\<ver> 目录, 任一文件写入失败即整体回滚。
 
 本文件不依赖 backend(pyd), 只用标准库 + httpx, 可在 import backend 之前安全调用。
 Ed25519 验签为纯标准库实现, 与 backend_src.py / yyj_sign.py 算法逐字节一致。
@@ -29,7 +29,7 @@ import zipfile
 # 原因: updater.py 自身不在更新包允许覆盖的名单内(它正被 python 执行, 且更新逻辑需保持稳定),
 #       若用代码常量判断当前版本, 一旦发布过 4.1.0, 后续所有更新都会被「版本不高于当前」永久拦死。
 # 真实当前版本 = 安装目录 version.local.json(每次 apply 成功后写入), 缺失时回落到 VERSION。
-VERSION = "4.1.0"
+VERSION = "4.2.5"
 LOCAL_VERSION_FILE = "version.local.json"
 
 # ==================== 发布源 ====================
@@ -68,7 +68,7 @@ DENY_NAMES = {
     "vip.json", "license.json", "video_license.json", "machine_code.json",
     "usage.json", "room_config.json", "thanks_price.json", "douyin_cookies.json",
     "identity_cache.json", "mic_link_samples.json", "python_path.txt",
-    "启动日志.txt", "启动错误.txt", "watchdog.pid",
+    "启动日志.txt", "启动错误.txt", "watchdog.pid", "version.local.json",
 }
 # 永不下钻的目录
 DENY_DIRS = {
@@ -248,17 +248,48 @@ def current_channel(base, force=None):
     return "normal"
 
 
-def vip_update_disabled(base=None, force_channel=None):
-    """只有「新电脑包」(normal) 参与静默更新; VIP 包硬禁用。
+BLOCK_FILE = "update_block.json"
 
-    原因: VIP 交付包内本就不含 updater.py(见 pack_new_pc.py 打包排除), 这里是第二道兜底,
-    防止整目录拷贝/手工放入 updater.py 后, VIP 客户端被普通渠道包覆盖而降级
-    (普通包会替换 pyd 与前端, VIP 的视频组件/无限制授权随之丢失, 属于实质性功能破坏)。
+
+def update_blocked(base=None, force_channel=None):
+    """更新是否被显式禁用(只有 update_block.json 或特殊 force 值能禁用)。
+
+    2026-12-07 变更: 原「VIP 渠道一律禁用静默更新」已废除, VIP 包正式纳入自动更新链路。
+    取证依据(2026-12-07 两副本实测):
+      · src/backend_src.py、src/index.src.html、static/index.html、version.txt 的 sha256 全等;
+      · backend.cp313-win_amd64.pyd 仅差 2 字节, 均为 PE TimeDateStamp(编译时间戳),
+        是同一份源码的两次编译产物, 无任何代码级差异;
+      · VIP 身份在运行期由包内 vip.json + 启动脚本 YYJ_FORCE_VERSION=vip 决定,
+        二者都在 DENY_NAMES 中, 更新包永不覆盖, 拉普通渠道增量包不会丢失 VIP 属性。
+    因此 VIP 与普通包可共用同一份 normal 增量包。需临时止血时, 在目录内放置
+    update_block.json 内容 {"block": true} 即可立即停更。
     """
-    f = (force_channel or "").strip().lower()
-    if f in ("vip", "normal"):
-        return f == "vip"
-    return current_channel(base) == "vip"
+    if (force_channel or "").strip().lower() == "blocked":
+        return True
+    d = _read_json(os.path.join(_base_dir(base), BLOCK_FILE), None)
+    if isinstance(d, dict) and d.get("block") is True:
+        return True
+    return False
+
+
+def vip_update_disabled(base=None, force_channel=None):
+    """旧名兼容别名, 语义已随 update_blocked 变更(不再按渠道禁用)。"""
+    return update_blocked(base, force_channel)
+
+
+def pick_channel(man, base=None, force=None):
+    """选择实际拉取的渠道, 返回 (channel, 回落说明)。
+
+    自身渠道在清单中存在就用自身; VIP 目录在清单中无 vip 渠道时回落 normal。
+    验签域仍是回落后的渠道, 与发布侧 normal 签名一致, 校验链不受影响。
+    """
+    own = current_channel(base, force)
+    chs = man.get("channels") or {}
+    if own in chs:
+        return own, ""
+    if own == "vip" and "normal" in chs:
+        return "normal", "vip->normal"
+    return own, ""
 
 
 def _host_ok(url):
@@ -322,9 +353,10 @@ def check_and_download(base=None, force_channel=None):
     cur = current_version(base)
     res = {"ok": False, "reason": "", "version": cur}
 
-    if vip_update_disabled(base, force_channel):
-        res["reason"] = "vip 渠道不参与静默更新"
+    if update_blocked(base, force_channel):
+        res["reason"] = "更新已被 update_block.json 显式禁用"
         res["skipped"] = True
+        log(base, res["reason"])
         return res
 
     try:
@@ -342,12 +374,18 @@ def check_and_download(base=None, force_channel=None):
             log(base, res["reason"])
             return res
 
-        channel = current_channel(base, force_channel)
+        own_channel = current_channel(base, force_channel)
+        channel, fallback = pick_channel(man, base, force_channel)
         ch = (man.get("channels") or {}).get(channel) or {}
         if not ch:
-            res["reason"] = "version.json 无渠道 %s" % channel
+            res["reason"] = "version.json 无渠道 %s" % own_channel
             log(base, res["reason"])
             return res
+        res["own_channel"] = own_channel
+        if fallback:
+            res["channel_fallback"] = fallback
+            log(base, "渠道回落 %s (自身渠道 %s, 清单仅有: %s)"
+                % (fallback, own_channel, ",".join(sorted((man.get("channels") or {}).keys()))))
 
         latest = str(ch.get("latest") or "").strip()
         asset = str(ch.get("asset") or "").strip()
@@ -435,6 +473,7 @@ def check_and_download(base=None, force_channel=None):
         _write_json(pend_p, {
             "version": latest,
             "channel": channel,
+            "own_channel": own_channel,
             "asset": asset,
             "path": pkg_path,
             "sha256": sha,
@@ -470,8 +509,8 @@ def start_background_check(base=None, force_channel=None):
     """冷启动后台检查, 立即返回, 绝不阻塞后端启动"""
     base = _base_dir(base)
 
-    if vip_update_disabled(base, force_channel):
-        log(base, "vip 渠道不参与静默更新, 不启动检查线程")
+    if update_blocked(base, force_channel):
+        log(base, "更新已被显式禁用(update_block.json), 不启动检查线程")
         return None
 
     def _worker():
@@ -610,6 +649,42 @@ def _rollback(done, backup, base):
             pass
 
 
+def sync_front_version(base=None):
+    """把界面硬编码的版本号同步为运行期真实版本。
+
+    必要性: 更新包会覆盖 app.py, 而 app.py 里的 _sync_front_version 只存在于最新源码,
+    若包内 app.py 是旧版, 落地后启动侧就丢了同步能力。updater.py 自身在 DENY_NAMES 内
+    永不被更新覆盖, 因此把这一步兜底放在这里, 每次 apply 成功后立刻执行。
+    只在值变化时写盘, 异常全吞。
+    """
+    import re
+    base = _base_dir(base)
+    ver = current_version(base)
+    if not ver or not re.match(r"^\d+\.\d+\.\d+$", str(ver)):
+        return False
+    changed = False
+    for rel in (os.path.join("static", "index.html"), os.path.join("src", "index.src.html")):
+        path = os.path.join(base, rel)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8", newline="") as f:
+                text = f.read()
+            new = re.sub(
+                r'(<span id="crVer" title="当前软件版本">[^<]{0,40}?版本：)\d+\.\d+\.\d+',
+                lambda m: m.group(1) + ver,
+                text,
+                count=1,
+            )
+            if new != text:
+                with open(path, "w", encoding="utf-8", newline="") as f:
+                    f.write(new)
+                changed = True
+        except Exception:
+            pass
+    return changed
+
+
 def apply_pending(base=None, force_channel=None):
     """由 启动摇摇机.bat 在 :start_new 开头、服务未运行时调用。
     返回 (ok, message)。任何失败都不抛异常、不影响后续启动。"""
@@ -617,15 +692,15 @@ def apply_pending(base=None, force_channel=None):
     upd = _upd_dir(base)
     pend_p = os.path.join(upd, "pending.json")
 
-    if vip_update_disabled(base, force_channel):
-        # VIP 包绝不应用任何更新包; 若存在残留 pending 一并清掉, 避免下次误触
+    if update_blocked(base, force_channel):
+        # 显式停更时连带清掉残留 pending, 避免下次误触
         if os.path.exists(pend_p):
             try:
                 os.remove(pend_p)
             except Exception:
                 pass
-        log(base, "vip 渠道不参与静默更新, 拒绝应用")
-        return (True, "vip 渠道不参与静默更新")
+        log(base, "更新已被显式禁用, 拒绝应用")
+        return (True, "更新已被显式禁用")
 
     pend = _read_json(pend_p, None)
     if not pend:
@@ -691,7 +766,15 @@ def apply_pending(base=None, force_channel=None):
             pass
         return (False, "应用失败, 已回滚: " + err["e"])
 
-    log(base, "已应用版本 %s, 共 %d 个文件" % (result.get("version"), result.get("count") or 0))
+    log(base, "已应用版本 %s, 共 %d 个文件 (拉取渠道 %s / 自身渠道 %s)"
+        % (result.get("version"), result.get("count") or 0,
+           pend.get("channel"), pend.get("own_channel")))
+    # 落地后立即纠正前端硬编码版本号: 包内 app.py 可能是旧版, 不能指望它启动时同步
+    try:
+        if sync_front_version(base):
+            log(base, "前端版本号已同步为 %s" % current_version(base))
+    except Exception:
+        pass
     return (True, "已应用 %s" % result.get("version"))
 
 

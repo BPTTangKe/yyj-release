@@ -4,9 +4,9 @@ setlocal enabledelayedexpansion
 set "DIR=%~dp0"
 rem 强制版本: 本目录=VIP版(vip), 双副本各自固化
 set YYJ_FORCE_VERSION=vip
-rem 软件版本号: 以 version.txt 为准(更新成功后自动跟随), 文件缺失时回落到 4.1.0
-rem 与渠道开关 YYJ_FORCE_VERSION 无关; VIP 包同样标 4.1.0, 但本目录不含 updater.py 故无更新能力
-set YYJ_VERSION=4.1.0
+rem 软件版本号: 以 version.txt 为准(更新成功后自动跟随), 文件缺失时回落到 4.2.5
+rem 与渠道开关 YYJ_FORCE_VERSION 无关; 本目录含 updater.py, 具备静默更新能力(清单无 vip 渠道时回落 normal)
+set YYJ_VERSION=4.2.5
 if exist "%DIR%version.txt" set /p YYJ_VERSION=<"%DIR%version.txt"
 
 rem ---------- 选定 Python: 首次安装写入的路径 > 内置 3.13 > 系统 python ----------
@@ -66,6 +66,10 @@ timeout /t 6 /nobreak >nul 2>&1
 exit /b 0
 
 :start_new
+rem ---------- 静默更新(2026-12-07 起 VIP 同样具备): 服务未运行时应用已下载的增量包, 失败静默不打扰 ----------
+if exist "%DIR%updater.py" (
+  "%PY%" "%DIR%updater.py" --apply >nul 2>&1
+)
 rem ---------- 外部看门狗(方案B): 后端崩溃/卡死时自动重启, 与后端互相独立 ----------
 set "PYW=%PY:python.exe=pythonw.exe%"
 if /i not exist "%PYW%" set "PYW=%PY%"

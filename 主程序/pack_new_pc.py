@@ -16,7 +16,7 @@ from pathlib import Path
 
 DEFAULT_SRC = Path(r"D:\_抖音\摇摇机\主程序\avatar-lottery")
 # 默认包名带版本号, 方便按版本区分(旧包不会被覆盖, 也不会和新包混淆)
-DEFAULT_TAG = "Final4.1.0"
+DEFAULT_TAG = "Final4.2.5"
 DEFAULT_OUT = Path(rf"D:\_抖音\摇摇机\主程序\摇摇机-新电脑包-{DEFAULT_TAG}.zip")
 ROOT = "avatar-lottery"
 
@@ -64,6 +64,7 @@ SKIP_NAMES = {
     "identity_cache.json",    # 身份库缓存(本机观众 sec_uid, 上限 5000 条), 运行期自动重建, 2026-11-22 补入
     "mic_link_samples.json",  # 连麦协议调试抓包样本(含真实观众昵称/头像/roomId), 运行期自动重建, 2026-11-22 补入
     "version.local.json",     # 更新落地后的运行期版本(本机状态); 出厂版本以 version.txt/VERSION 为准
+    "work_lock.json",         # 2026-12-08 远程停止工作锁定态(本机状态); 入包会让新电脑装完即被锁死, 绝不入包
 }
 SKIP_SUFFIX = {".bak", ".pyc", ".log", ".zip", ".err", ".pid"}   # .err: 启动日志.err.txt 之外的 stderr 转储(实测 6MB+); .pid: 本机进程号文件
 
@@ -102,9 +103,10 @@ def skip_file(p: Path, rel: Path, vip: bool = False) -> bool:
         return not vip
     if is_bak_file(p):
         return True
-    # VIP 包一律不带静默更新器: 版本号照标 4.1.0, 但更新能力在包级别就不存在(第二道兜底)
-    if vip and p.name == "updater.py":
-        return True
+    # 2026-12-07: VIP 包与普通包共用同一份静默更新器(不再排除 updater.py)。
+    # 依据: 两副本 src/backend_src.py、前端 html 的 sha256 全等, pyd 仅差 PE 时间戳,
+    #       VIP 身份由 vip.json + 启动脚本 YYJ_FORCE_VERSION 运行期维持, 更新包永不覆盖二者,
+    #       故 VIP 拉普通渠道增量包不会丢失 VIP 属性。见 updater.update_blocked 注释。
     if p.name in SKIP_NAMES:
         return True
     # 兜底(2026-11-15): 任何 backend_*.py 都是后端明文源码的测试副本

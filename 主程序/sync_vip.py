@@ -46,7 +46,8 @@ VIP_JSON = {"vip": True, "note": "VIP 版: 无使用时间限制, 不显示任�
 VIP_ONLY = {"vip.json", "VIP使用说明.txt"}
 # 主线专属: 不进 VIP(内容写着7天试用/授权码), VIP 里若存在则删除
 MAIN_ONLY = {"新电脑使用说明.txt",
-             "updater.py",             # 静默更新器: 仅新电脑包有, VIP 包一律不带(无更新能力)
+             # 2026-12-07: updater.py 已移出 MAIN_ONLY, 改为两副本共同持有并参与同步,
+             # VIP 包同样具备拉取增量包的能力(渠道回落见 updater.pick_channel)。
              "version.local.json"}     # 更新落地的运行期版本, 属主目录专属状态
 # 目录专属启动脚本: 内容因目录而异(VIP 固化 vip, 主线固化 normal), 不参与双向同步,
 # 由 ensure_launcher_version() 按目标目录各自维护, 防止双向同步把版本值抹平

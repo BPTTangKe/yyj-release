@@ -26,7 +26,9 @@ def _check_python():
 def _start_updater_check():
     """冷启动后台检查更新。
 
-    仅普通版目录内有 updater.py; VIP 包不含该文件, 这里 import 失败即跳过, 天然没有更新能力。
+    2026-12-07 起 VIP 包同样携带 updater.py; VIP 目录在清单无 vip 渠道时自动回落到
+    normal 渠道拉普通增量包, VIP 身份由 vip.json + 启动脚本 YYJ_FORCE_VERSION 维持,
+    二者都在 updater 的 DENY_NAMES 内、永不被覆盖。
     全程吞掉异常: 更新链路任何故障都不得影响软件正常启动。
     """
     try:
@@ -36,8 +38,66 @@ def _start_updater_check():
         pass
 
 
+def _read_version():
+    """读取本目录真实版本: version.local.json > version.txt > 环境变量 YYJ_VERSION; 取不到返回空串"""
+    import json
+
+    try:
+        p = os.path.join(BASE, "version.local.json")
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8") as f:
+                v = str((json.load(f) or {}).get("version") or "").strip()
+            if v:
+                return v
+    except Exception:
+        pass
+    try:
+        p = os.path.join(BASE, "version.txt")
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8") as f:
+                v = f.readline().strip()
+            if v:
+                return v
+    except Exception:
+        pass
+    return (os.environ.get("YYJ_VERSION") or "").strip()
+
+
+def _sync_front_version():
+    """把界面上的版本号同步为本目录真实版本, 只在值变化时写盘。
+
+    只作用于本目录的 static/index.html 与 src/index.src.html;
+    其它目录(如自动摇摇)不参与, 版本号保持各自启动脚本里的固定值。
+    全过程吞掉异常: 版本号同步失败不得影响软件启动。
+    """
+    import re
+
+    ver = _read_version()
+    if not ver or not re.match(r"^\d+\.\d+\.\d+$", ver):
+        return
+    for rel in (os.path.join("static", "index.html"), os.path.join("src", "index.src.html")):
+        path = os.path.join(BASE, rel)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8", newline="") as f:
+                text = f.read()
+            new = re.sub(
+                r'(<span id="crVer" title="当前软件版本">[^<]{0,40}?版本：)\d+\.\d+\.\d+',
+                lambda m: m.group(1) + ver,
+                text,
+                count=1,
+            )
+            if new != text:
+                with open(path, "w", encoding="utf-8", newline="") as f:
+                    f.write(new)
+        except Exception:
+            pass
+
+
 def main():
     _check_python()
+    _sync_front_version()
     _start_updater_check()
     try:
         import backend

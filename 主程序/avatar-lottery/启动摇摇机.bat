@@ -4,9 +4,9 @@ setlocal enabledelayedexpansion
 set "DIR=%~dp0"
 rem 强制版本: 本目录=普通版(normal), 双副本各自固化
 set YYJ_FORCE_VERSION=normal
-rem 软件版本号: 以 version.txt 为准(更新成功后自动跟随), 文件缺失时回落到 4.1.0
-rem 与渠道开关 YYJ_FORCE_VERSION 无关; VIP 包同样标 4.1.0, 但本目录不含 updater.py 故无更新能力
-set YYJ_VERSION=4.1.0
+rem 软件版本号: 以 version.txt 为准(更新成功后自动跟随), 文件缺失时回落到 4.2.5
+rem 与渠道开关 YYJ_FORCE_VERSION 无关; 本目录含 updater.py, 具备静默更新能力(normal 渠道)
+set YYJ_VERSION=4.2.5
 if exist "%DIR%version.txt" set /p YYJ_VERSION=<"%DIR%version.txt"
 
 rem ---------- 选定 Python: 首次安装写入的路径 > 内置 3.13 > 系统 python ----------
